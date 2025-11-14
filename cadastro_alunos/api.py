@@ -23,9 +23,18 @@ router = Router()
 #-------------------------------------------------
 
 # Alunos
-@router.get("/consultar-alunos/", response=List[AlunosSchema])
+@router.get("/consultar-alunos/",
+            summary="Consulta de alunos",
+            description="Essa api serve para consultar todos os alunos da tabela",
+            response=List[AlunosSchema])
 def consultar_alunos(request):
     return list(TbAlunos.objects.all().values())
+
+
+# Alunos
+# @router.get("/consultar-alunos/", response=List[AlunosSchema])
+# def consultar_alunos(request):
+#     return list(TbAlunos.objects.all().values())
 
 @router.get("/alunos-por-id/{aluno_id}", response=List[AlunosSchema])
 def consultar_aluno_id(request, aluno_id: int):
@@ -254,3 +263,56 @@ def relatorio_aluno(request, aluno_id: int):
         "disciplinas": disciplinas,
         "notas": notas,
     }
+
+
+
+# montar o relatorio na visao do professor. 
+# pegar a disciplina e retornar todos os alunos com as suas respectivas notas 
+
+# ============================================
+# RELATÓRIO POR DISCIPLINA (VISÃO DO PROFESSOR)
+# ============================================
+
+@router.get("/relatorio-disciplina/{disciplina_id}")
+def relatorio_disciplina(request, disciplina_id: int):
+    """
+    Retorna todos os alunos de uma disciplina e suas respectivas notas.
+    Além disso, calcula a média geral da turma.
+    """
+
+    # Verifica se a disciplina existe
+    disciplina = TbDisciplinas.objects.filter(id=disciplina_id).first()
+    if not disciplina:
+        return {"erro": "Disciplina não encontrada"}
+
+    # Busca todas as notas relacionadas à disciplina (com os dados do aluno)
+    notas_qs = TbNotas.objects.filter(disciplina_id=disciplina_id).select_related('aluno')
+
+    if not notas_qs.exists():
+        return {"erro": "Nenhum aluno encontrado para esta disciplina"}
+
+    # Lista de alunos e notas
+    alunos_notas = [
+        {
+            "id_aluno": nota.aluno.id,
+            "nome_aluno": nota.aluno.nome,
+            "nota": nota.nota
+        }
+        for nota in notas_qs
+    ]
+
+    # Calcula a média geral
+    media_geral = sum([a["nota"] for a in alunos_notas]) / len(alunos_notas)
+
+    # Monta o retorno final
+    return {
+        "disciplina": {
+            "id": disciplina.id,
+            "nome": disciplina.disciplina,
+            "semestre": disciplina.semestre,
+            "carga": disciplina.carga,
+        },
+        "alunos": alunos_notas,
+        "media_geral": round(media_geral, 2),
+    }
+
